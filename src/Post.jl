@@ -247,24 +247,45 @@ function calculate_print_statetostate(::QDSimUtilities.Calculation"dynamics", sy
         L = nothing
     end
     derivative = get(sim_node,"derivative", false)
+    decomposed = get(sim_node,"decomposed", false)
 
     sysdim = size(sys.Hamiltonian, 1)
     ddt_flows = zeros(eltype(ρs[1]), sysdim,size(ρs[1], 1),sysdim,nbins)
+    H0_flows = zero(ddt_flows)
+    ef_flows = zero(ddt_flows)
+    totH0_flows = zero(ddt_flows)
+    L_flows = zero(ddt_flows)
     flows = zero(ddt_flows)
 
     for b in 1:nbins
-        ddt_flows[:,:,:,b], flows[:,:,:,b] = Utilities.statetostate(; t=(ts * units.time_unit), ρs=ρs[b], H0=sys.Hamiltonian, L=L, external_fields=sys.external_fields)
+        ddt_flows[:,:,:,b], H0_flows[:,:,:,b], ef_flows[:,:,:,b], totH0_flows[:,:,:,b], L_flows[:,:,:,b], flows[:,:,:,b] = Utilities.statetostate(; t=(ts * units.time_unit), ρs=ρs[b], H0=sys.Hamiltonian, L=L, external_fields=sys.external_fields)
     end
 
     for i in axes(flows,1)
         mean_ddt_flow = mean(real.(ddt_flows[i,:,:,:]); dims=3)[:,:,1] .+
                   im .* mean(imag.(ddt_flows[i,:,:,:]); dims=3)[:,:,1]
+        mean_H0_flow = mean(real.(H0_flows[i,:,:,:]); dims=3)[:,:,1] .+
+              im .* mean(imag.(H0_flows[i,:,:,:]); dims=3)[:,:,1]
+        mean_ef_flow = mean(real.(ef_flows[i,:,:,:]); dims=3)[:,:,1] .+
+              im .* mean(imag.(ef_flows[i,:,:,:]); dims=3)[:,:,1]
+        mean_totH0_flow = mean(real.(totH0_flows[i,:,:,:]); dims=3)[:,:,1] .+
+              im .* mean(imag.(totH0_flows[i,:,:,:]); dims=3)[:,:,1]
+        mean_L_flow = mean(real.(L_flows[i,:,:,:]); dims=3)[:,:,1] .+
+              im .* mean(imag.(L_flows[i,:,:,:]); dims=3)[:,:,1]
         mean_flow = mean(real.(flows[i,:,:,:]); dims=3)[:,:,1] .+
               im .* mean(imag.(flows[i,:,:,:]); dims=3)[:,:,1]
         std_ddt_flow = (stdm(real.(ddt_flows[i,:,:,:]), real(mean_ddt_flow); dims=3)[:,:,1]  .+
-                  im .* stdm(real.(ddt_flows[i,:,:,:]), real(mean_ddt_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
+                  im .* stdm(imag.(ddt_flows[i,:,:,:]), imag(mean_ddt_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
+        std_H0_flow = (stdm(real.(H0_flows[i,:,:,:]), real(mean_H0_flow); dims=3)[:,:,1]  .+
+                  im .* stdm(imag.(H0_flows[i,:,:,:]), imag(mean_H0_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
+        std_ef_flow = (stdm(real.(ef_flows[i,:,:,:]), real(mean_ef_flow); dims=3)[:,:,1]  .+
+                  im .* stdm(imag.(ef_flows[i,:,:,:]), imag(mean_ef_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
+        std_totH0_flow = (stdm(real.(totH0_flows[i,:,:,:]), real(mean_totH0_flow); dims=3)[:,:,1]  .+
+                  im .* stdm(imag.(totH0_flows[i,:,:,:]), imag(mean_totH0_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
+        std_L_flow = (stdm(real.(L_flows[i,:,:,:]), real(mean_L_flow); dims=3)[:,:,1]  .+
+                  im .* stdm(imag.(L_flows[i,:,:,:]), imag(mean_L_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
         std_flow = (stdm(real.(flows[i,:,:,:]), real(mean_flow); dims=3)[:,:,1]  .+
-              im .* stdm(real.(flows[i,:,:,:]), real(mean_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
+              im .* stdm(imag.(flows[i,:,:,:]), imag(mean_flow); dims=3)[:,:,1]) ./ sqrt(nbins)
 
         open("flows_in_state_$(i)_$(fname)_real$(ext)", "w") do rio
             open("flows_in_state_$(i)_$(fname)_imag$(ext)", "w") do iio
@@ -296,6 +317,129 @@ function calculate_print_statetostate(::QDSimUtilities.Calculation"dynamics", sy
             end
         end
 
+        if decomposed && (!isnothing(sys.external_fields) || !isnothing(L))
+            open("H0_flows_in_state_$(i)_$(fname)_real$(ext)", "w") do rio
+                open("H0_flows_in_state_$(i)_$(fname)_imag$(ext)", "w") do iio
+                    write(rio, "# (1)t")
+                    write(iio, "# (1)t")
+                    for j in axes(flows,1)
+                        write(rio, "\t# ($(j+1)) P[$i<--$j](t)")
+                        write(iio, "\t# ($(j+1)) P[$i<--$j](t)")
+                    end
+                    nbins > 1 && for j in axes(flows,1)
+                        write(rio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                        write(iio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                    end
+                    write(rio, "\n")
+                    write(iio, "\n")
+                    if nbins > 1
+                        writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                        round.(real.(mean_H0_flow); sigdigits=10),
+                                        round.(real.(std_H0_flow); sigdigits=10)))
+                        writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                        round.(imag.(mean_H0_flow); sigdigits=10),
+                                        round.(imag.(std_H0_flow); sigdigits=10)))
+                    else
+                        writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                        round.(real.(mean_H0_flow); sigdigits=10)))
+                        writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                        round.(imag.(mean_H0_flow); sigdigits=10)))
+                    end
+                end
+            end
+            if !isnothing(sys.external_fields)
+                open("ef_flows_in_state_$(i)_$(fname)_real$(ext)", "w") do rio
+                    open("ef_flows_in_state_$(i)_$(fname)_imag$(ext)", "w") do iio
+                        write(rio, "# (1)t")
+                        write(iio, "# (1)t")
+                        for j in axes(flows,1)
+                            write(rio, "\t# ($(j+1)) P[$i<--$j](t)")
+                            write(iio, "\t# ($(j+1)) P[$i<--$j](t)")
+                        end
+                        nbins > 1 && for j in axes(flows,1)
+                            write(rio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                            write(iio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                        end
+                        write(rio, "\n")
+                        write(iio, "\n")
+                        if nbins > 1
+                            writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                            round.(real.(mean_ef_flow); sigdigits=10),
+                                            round.(real.(std_ef_flow); sigdigits=10)))
+                            writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                            round.(imag.(mean_ef_flow); sigdigits=10),
+                                            round.(imag.(std_ef_flow); sigdigits=10)))
+                        else
+                            writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                            round.(real.(mean_ef_flow); sigdigits=10)))
+                            writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                            round.(imag.(mean_ef_flow); sigdigits=10)))
+                        end
+                    end
+                end
+                open("totH0_flows_in_state_$(i)_$(fname)_real$(ext)", "w") do rio
+                    open("totH0_flows_in_state_$(i)_$(fname)_imag$(ext)", "w") do iio
+                        write(rio, "# (1)t")
+                        write(iio, "# (1)t")
+                        for j in axes(flows,1)
+                            write(rio, "\t# ($(j+1)) P[$i<--$j](t)")
+                            write(iio, "\t# ($(j+1)) P[$i<--$j](t)")
+                        end
+                        nbins > 1 && for j in axes(flows,1)
+                            write(rio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                            write(iio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                        end
+                        write(rio, "\n")
+                        write(iio, "\n")
+                        if nbins > 1
+                            writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                            round.(real.(mean_totH0_flow); sigdigits=10),
+                                            round.(real.(std_totH0_flow); sigdigits=10)))
+                            writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                            round.(imag.(mean_totH0_flow); sigdigits=10),
+                                            round.(imag.(std_totH0_flow); sigdigits=10)))
+                        else
+                            writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                            round.(real.(mean_totH0_flow); sigdigits=10)))
+                            writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                            round.(imag.(mean_totH0_flow); sigdigits=10)))
+                        end
+                    end
+                end
+            end
+            if !isnothing(L)
+                open("L_flows_in_state_$(i)_$(fname)_real$(ext)", "w") do rio
+                    open("L_flows_in_state_$(i)_$(fname)_imag$(ext)", "w") do iio
+                        write(rio, "# (1)t")
+                        write(iio, "# (1)t")
+                        for j in axes(flows,1)
+                            write(rio, "\t# ($(j+1)) P[$i<--$j](t)")
+                            write(iio, "\t# ($(j+1)) P[$i<--$j](t)")
+                        end
+                        nbins > 1 && for j in axes(flows,1)
+                            write(rio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                            write(iio, "\t# ($(j+1+sysdim)) P[$i<--$j](t) std")
+                        end
+                        write(rio, "\n")
+                        write(iio, "\n")
+                        if nbins > 1
+                            writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                            round.(real.(mean_L_flow); sigdigits=10),
+                                            round.(real.(std_L_flow); sigdigits=10)))
+                            writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                            round.(imag.(mean_L_flow); sigdigits=10),
+                                            round.(imag.(std_L_flow); sigdigits=10)))
+                        else
+                            writedlm(rio, hcat(round.(ts; sigdigits=10),
+                                            round.(real.(mean_L_flow); sigdigits=10)))
+                            writedlm(iio, hcat(round.(ts; sigdigits=10),
+                                            round.(imag.(mean_L_flow); sigdigits=10)))
+                        end
+                    end
+                end
+            end
+        end
+
         derivative || continue
         open("derivative_flows_in_state_$(i)_$(fname)_real$(ext)", "w") do rio
             open("derivative_flows_in_state_$(i)_$(fname)_imag$(ext)", "w") do iio
@@ -313,16 +457,16 @@ function calculate_print_statetostate(::QDSimUtilities.Calculation"dynamics", sy
                 write(iio, "\n")
                 if nbins > 1
                     writedlm(rio, hcat(round.(ts; sigdigits=10),
-                                       round.(real.(mean_ddt_flow * units.time_unit); sigdigits=10),
-                                       round.(real.(std_ddt_flow) * units.time_unit; sigdigits=10)))
+                                        round.(real.(mean_ddt_flow * units.time_unit); sigdigits=10),
+                                        round.(real.(std_ddt_flow) * units.time_unit; sigdigits=10)))
                     writedlm(iio, hcat(round.(ts; sigdigits=10),
-                                       round.(imag.(mean_ddt_flow * units.time_unit); sigdigits=10),
-                                       round.(imag.(std_ddt_flow * units.time_unit); sigdigits=10)))
+                                        round.(imag.(mean_ddt_flow * units.time_unit); sigdigits=10),
+                                        round.(imag.(std_ddt_flow * units.time_unit); sigdigits=10)))
                 else
                     writedlm(rio, hcat(round.(ts; sigdigits=10),
-                                       round.(real.(mean_ddt_flow * units.time_unit); sigdigits=10)))
+                                        round.(real.(mean_ddt_flow * units.time_unit); sigdigits=10)))
                     writedlm(iio, hcat(round.(ts; sigdigits=10),
-                                       round.(imag.(mean_ddt_flow * units.time_unit); sigdigits=10)))
+                                        round.(imag.(mean_ddt_flow * units.time_unit); sigdigits=10)))
                 end
             end
         end
