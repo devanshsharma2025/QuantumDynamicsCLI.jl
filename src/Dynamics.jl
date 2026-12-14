@@ -47,7 +47,8 @@ function dynamics(::QDSimUtilities.Method"TEMPO-TTM", units::QDSimUtilities.Unit
         fbU = Propagators.calculate_bare_propagators(; Hamiltonian=sys.Hamiltonian, dt=sim.dt, ntimes=rmax, L)
         Utilities.check_or_insert_value(data, "fbU", fbU)
         flush(data)
-        TEMPO.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, kmax, extraargs, svec=bath.svecs, verbose=true, output=data)
+        # TEMPO.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, kmax, extraargs, svec=bath.svecs, verbose=true, output=data)
+        TEMPO.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, kmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data)
         @info "After this run, please run a propagate-using-tmats calculation to obtain the time evolution of a particular density matrix."
     end
     data
@@ -90,7 +91,7 @@ function dynamics(::QDSimUtilities.Method"QuAPI", units::QDSimUtilities.Units, s
         Utilities.check_or_insert_value(data, "fbU", fbU)
         flush(data)
 
-        QuAPI.propagate(; fbU, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, kmax, extraargs, svec=bath.svecs, verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
+        QuAPI.propagate(; fbU, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, kmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
     end
     data
 end
@@ -128,7 +129,7 @@ function dynamics(::QDSimUtilities.Method"QuAPI-TTM", units::QDSimUtilities.Unit
         fbU = Propagators.calculate_bare_propagators(; Hamiltonian=sys.Hamiltonian, dt=sim.dt, ntimes=rmax, L)
         Utilities.check_or_insert_value(data, "fbU", fbU)
         flush(data)
-        QuAPI.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, extraargs, svec=bath.svecs, verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
+        QuAPI.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
         @info "After this run, please run a propagate-using-tmats calculation to obtain the time evolution of a particular density matrix."
     end
     data
@@ -165,7 +166,7 @@ function dynamics(::QDSimUtilities.Method"adaptive-kinks-QuAPI-TTM", units::QDSi
         Utilities.check_or_insert_value(data, "fbU", fbU)
         flush(data)
         fbU = Propagators.calculate_bare_propagators(; Hamiltonian=sys.Hamiltonian, dt=sim.dt, ntimes=rmax, forward_backward=false)
-        QuAPI.build_augmented_propagator_kink(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, extraargs, svec=bath.svecs, verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
+        QuAPI.build_augmented_propagator_kink(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
         @info "After this run, please run a propagate-using-tmats calculation to obtain the time evolution of a particular density matrix."
     end
     data
@@ -214,7 +215,7 @@ function dynamics(::QDSimUtilities.Method"Blip-TTM", units::QDSimUtilities.Units
         fbU = Propagators.calculate_bare_propagators(; Hamiltonian=sys.Hamiltonian, dt=sim.dt, ntimes=rmax, L)
         Utilities.check_or_insert_value(data, "fbU", fbU)
         flush(data)
-        Blip.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, extraargs, svec=bath.svecs, verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
+        Blip.build_augmented_propagator(; fbU, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=rmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
     end
     data
 end
@@ -252,7 +253,7 @@ function dynamics(::QDSimUtilities.Method"adaptive-kinks-QuAPI", units::QDSimUti
         fbU = Propagators.calculate_bare_propagators(; Hamiltonian=sys.Hamiltonian, dt=sim.dt, ntimes=rmax, forward_backward=false)
         flush(data)
         ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
-        QuAPI.propagate_kink(; fbU, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=rmax, extraargs, svec=bath.svecs, verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
+        QuAPI.propagate_kink(; fbU, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=rmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data, exec=QDSimUtilities.parse_exec(exec))
     end
     data
 end
@@ -274,8 +275,9 @@ function dynamics(::QDSimUtilities.Method"BRME", units::QDSimUtilities.Units, sy
         Utilities.check_or_insert_value(outgrouphdf5, "time", 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect)
         flush(data)
         ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
-        Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
-        _, ρs = BlochRedfield.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, sys_ops=[diagm(bath.svecs[j, :] .+ 0.0im) for j in axes(bath.svecs, 1)])
+        sys_ops = [complex(sop) for sop in bath.sops]
+        Hamiltonian = sys.Hamiltonian .+ sum(SpectralDensities.reorganization_energy(j) * bath.sops[nb] ^ 2 for (nb, j) in enumerate(bath.Jw))
+        _, ρs = BlochRedfield.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, sys_ops)
         Utilities.check_or_insert_value(outgrouphdf5, "rho", ρs)
     end
     data
@@ -326,7 +328,7 @@ function dynamics(::QDSimUtilities.Method"TEMPO", units::QDSimUtilities.Units, s
         Utilities.check_or_insert_value(data, "fbU", fbU)
         flush(data)
         ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
-        TEMPO.propagate(; fbU, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, kmax, extraargs, svec=bath.svecs, verbose=true, output=data, outgroup=outgroup)
+        TEMPO.propagate(; fbU, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, kmax, extraargs, svec=QDSimUtilities.get_svecs(bath), verbose=true, output=data, outgroup=outgroup)
     end
     data
 end
@@ -362,7 +364,8 @@ function dynamics(::QDSimUtilities.Method"EACP", units::QDSimUtilities.Units,
 
         time = 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect
         ω, c = QDSimUtilities.discretize(bath)
-        svecs = [bath.svecs[nb, :] for nb = 1:length(bath.Jw)]
+        sv = QDSimUtilities.get_svecs(bath)
+        svecs = [sv[nb, :] for nb = 1:length(bath.Jw)]
         hb = Solvents.HarmonicBath(; β=bath.β, ω, c, svecs, nsamples=nmc)
         for n in 1:nbins
             bin = Utilities.create_and_select_group(data, "bin #$n")
@@ -421,7 +424,8 @@ function dynamics(::QDSimUtilities.Method"QCPI", units::QDSimUtilities.Units,
 
         time = 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect
         ω, c = QDSimUtilities.discretize(bath)
-        svecs = [bath.svecs[nb, :] for nb = 1:length(bath.Jw)]
+        sv = QDSimUtilities.get_svecs(bath)
+        svecs = [sv[nb, :] for nb = 1:length(bath.Jw)]
         hb = Solvents.HarmonicBath(; β=bath.β, ω, c, svecs, nsamples=nmc)
         for n in 1:nbins
             bin = Utilities.create_and_select_group(data, "bin #$n")
@@ -436,7 +440,7 @@ function dynamics(::QDSimUtilities.Method"QCPI", units::QDSimUtilities.Units,
             flush(bin)
 
             @info "Calculating bin $n of $nbins"
-            _, ρs = QCPI.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, solvent=hb, svec=bath.svecs, ρ0, ntimes=sim.nsteps, dt=sim.dt, classical_dt=sim.dt/10, kmax, reference_choice, extraargs=QuAPI.QuAPIArgs(), path_integral_routine=QuAPI.propagate, verbose=true)
+            _, ρs = QCPI.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, solvent=hb, svec=sv, ρ0, ntimes=sim.nsteps, dt=sim.dt, classical_dt=sim.dt/10, kmax, reference_choice, extraargs=QuAPI.QuAPIArgs(), path_integral_routine=QuAPI.propagate, verbose=true)
             Utilities.check_or_insert_value(outgrouphdf5, "rho", ρs)
         end
         flush(data)
@@ -477,10 +481,12 @@ function dynamics(::QDSimUtilities.Method"QC-HEOM", units::QDSimUtilities.Units,
         @info "Running with $(Threads.nthreads()) threads."
 
         time = 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect
-        Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
-        sys_ops = [diagm(complex(bath.svecs[nb, :])) for nb = 1:size(bath.svecs, 1)]
+        sv = QDSimUtilities.get_svecs(bath)
+        Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * sv[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+        # sys_ops = [diagm(complex(bath.svecs[nb, :])) for nb = 1:size(bath.svecs, 1)]
+        sys_ops = [complex(sop) for sop in bath.sops]
         ω, c = QDSimUtilities.discretize(bath)
-        svecs = [bath.svecs[nb, :] for nb = 1:length(bath.Jw)]
+        svecs = [sv[nb, :] for nb = 1:length(bath.Jw)]
         hb = Solvents.HarmonicBath(; β=bath.β, ω, c, svecs, nsamples=nmc)
         for n in 1:nbins
             bin = Utilities.create_and_select_group(data, "bin #$n")
@@ -496,7 +502,7 @@ function dynamics(::QDSimUtilities.Method"QC-HEOM", units::QDSimUtilities.Units,
 
             @info "Calculating bin $n of $nbins"
             time_taken = @elapsed begin
-                _, ρs = QCHEOM.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, solvent=hb, sops=sys_ops, ρ0, β=bath.β, ntimes=sim.nsteps, dt=sim.dt, num_modes, Lmax, extraargs=Utilities.DiffEqArgs(; reltol, abstol), verbose=true)
+                _, ρs = QCHEOM.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, solvent=hb, sops=sys_ops, ρ0, β=bath.β, ntimes=sim.nsteps, dt=sim.dt, tol=reltol, Lmax, extraargs=Utilities.DiffEqArgs(; reltol, abstol), verbose=true)
             end
             Utilities.check_or_insert_value(outgrouphdf5, "rho", ρs)
             Utilities.check_or_insert_value(outgrouphdf5, "time_taken", time_taken)
@@ -530,8 +536,9 @@ function dynamics(::QDSimUtilities.Method"HEOM", units::QDSimUtilities.Units, sy
         Utilities.check_or_insert_value(data, "time", 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect)
         flush(data)
 
-        Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
-        sys_ops = [diagm(complex(bath.svecs[nb, :])) for nb = 1:size(bath.svecs, 1)]
+        Hamiltonian = sys.Hamiltonian .+ sum(SpectralDensities.reorganization_energy(j) * bath.sops[nb] ^ 2 for (nb, j) in enumerate(bath.Jw))
+        # Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+        sys_ops = [complex(sop) for sop in bath.sops]
         ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
 
         if haskey(sim_node, "lindblad")
@@ -544,61 +551,61 @@ function dynamics(::QDSimUtilities.Method"HEOM", units::QDSimUtilities.Units, sy
         end
 
         @time _, ρs = if isnothing(sys.external_fields)
-            HEOM.propagate(; Hamiltonian, ρ0, sys_ops, Jw=bath.Jw, β=bath.β, num_modes, Lmax, dt=sim.dt, ntimes=sim.nsteps, L, extraargs=Utilities.DiffEqArgs(; reltol, abstol), decomposition=decomp_type, output=data, verbose=true)
+            HEOM.propagate(; Hamiltonian, ρ0, sys_ops, Jw=bath.Jw, β=bath.β, num_modes, Lmax, tol=reltol, dt=sim.dt, ntimes=sim.nsteps, L, extraargs=Utilities.DiffEqArgs(; reltol, abstol), decomposition=decomp_type, output=data, verbose=true)
         else
-            HEOM.propagate(; Hamiltonian, ρ0, sys_ops, Jw=bath.Jw, β=bath.β, num_modes, Lmax, dt=sim.dt, ntimes=sim.nsteps, L, external_fields=sys.external_fields, extraargs=Utilities.DiffEqArgs(; reltol, abstol), decomposition=decomp_type, output=data, verbose=true)
+            HEOM.propagate(; Hamiltonian, ρ0, sys_ops, Jw=bath.Jw, β=bath.β, num_modes, Lmax, tol=reltol, dt=sim.dt, ntimes=sim.nsteps, L, external_fields=sys.external_fields, extraargs=Utilities.DiffEqArgs(; reltol, abstol), decomposition=decomp_type, output=data, verbose=true)
         end
     end
     data
 end
 
-function dynamics(::QDSimUtilities.Method"BlochRedfield", units::QDSimUtilities.Units, sys::QDSimUtilities.System, bath::QDSimUtilities.Bath, sim::QDSimUtilities.Simulation, dt_group::Union{Nothing,HDF5.Group}, sim_node; dry=false)
-    if !dry
-        @info "Running a Bloch-Redfield calculation."
-    end
-    reltol = get(sim_node, "reltol", 1e-6)
-    abstol = get(sim_node, "abstol", 1e-6)
-    data = Utilities.create_and_select_group(dt_group, "reltol=$(reltol); abstol=$(abstol)")
-    outgroup = sim_node["outgroup"]
-    if !dry
-        data = Utilities.create_and_select_group(data, outgroup)
-        Utilities.check_or_insert_value(data, "dt", sim.dt / units.time_unit)
-        Utilities.check_or_insert_value(data, "time_unit", units.time_unit)
-        Utilities.check_or_insert_value(data, "time", 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect)
-        flush(data)
-
-        Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
-        sys_ops = [diagm(complex(bath.svecs[nb, :])) for nb = 1:size(bath.svecs, 1)]
-        ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
-        @time _, ρs = BlochRedfield.propagate(; Hamiltonian, ρ0, sys_ops, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=sim.nsteps, extraargs=Utilities.DiffEqArgs(; reltol, abstol))
-        Utilities.check_or_insert_value(data, "rho", ρs)
-        flush(data)
-    end
-    data
-end
-
-function dynamics(::QDSimUtilities.Method"Forster", units::QDSimUtilities.Units, sys::QDSimUtilities.System, bath::QDSimUtilities.Bath, sim::QDSimUtilities.Simulation, dt_group::Union{Nothing,HDF5.Group}, sim_node; dry=false)
-    if !dry
-        @info "Running a Forster calculation. Please cite:"
-    end
-    data = Utilities.create_and_select_group(dt_group, "Forster")
-    if !dry
-        Utilities.check_or_insert_value(data, "dt", sim.dt / units.time_unit)
-        Utilities.check_or_insert_value(data, "time_unit", units.time_unit)
-        Utilities.check_or_insert_value(data, "time", 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect)
-        flush(data)
-
-        Jw = Vector{SpectralDensities.SpectralDensity}(undef, length(bath.Jw))
-        for (ind, jw) in enumerate(bath.Jw)
-            target_ind = argmax(bath.svecs[ind, :])
-            Jw[target_ind] = deepcopy(jw)
-        end
-        k, U = Forster.build_incoherent_propagator(; H=sys.Hamiltonian, Jw, dt=sim.dt, β=bath.β, verbose=true)
-        Utilities.check_or_insert_value(data, "k", k)
-        Utilities.check_or_insert_value(data, "U", U)
-    end
-    data
-end
+# function dynamics(::QDSimUtilities.Method"BlochRedfield", units::QDSimUtilities.Units, sys::QDSimUtilities.System, bath::QDSimUtilities.Bath, sim::QDSimUtilities.Simulation, dt_group::Union{Nothing,HDF5.Group}, sim_node; dry=false)
+#     if !dry
+#         @info "Running a Bloch-Redfield calculation."
+#     end
+#     reltol = get(sim_node, "reltol", 1e-6)
+#     abstol = get(sim_node, "abstol", 1e-6)
+#     data = Utilities.create_and_select_group(dt_group, "reltol=$(reltol); abstol=$(abstol)")
+#     outgroup = sim_node["outgroup"]
+#     if !dry
+#         data = Utilities.create_and_select_group(data, outgroup)
+#         Utilities.check_or_insert_value(data, "dt", sim.dt / units.time_unit)
+#         Utilities.check_or_insert_value(data, "time_unit", units.time_unit)
+#         Utilities.check_or_insert_value(data, "time", 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect)
+#         flush(data)
+# 
+#         Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+#         sys_ops = [diagm(complex(bath.svecs[nb, :])) for nb = 1:size(bath.svecs, 1)]
+#         ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
+#         @time _, ρs = BlochRedfield.propagate(; Hamiltonian, ρ0, sys_ops, Jw=bath.Jw, β=bath.β, dt=sim.dt, ntimes=sim.nsteps, extraargs=Utilities.DiffEqArgs(; reltol, abstol))
+#         Utilities.check_or_insert_value(data, "rho", ρs)
+#         flush(data)
+#     end
+#     data
+# end
+ 
+# function dynamics(::QDSimUtilities.Method"Forster", units::QDSimUtilities.Units, sys::QDSimUtilities.System, bath::QDSimUtilities.Bath, sim::QDSimUtilities.Simulation, dt_group::Union{Nothing,HDF5.Group}, sim_node; dry=false)
+#     if !dry
+#         @info "Running a Forster calculation. Please cite:"
+#     end
+#     data = Utilities.create_and_select_group(dt_group, "Forster")
+#     if !dry
+#         Utilities.check_or_insert_value(data, "dt", sim.dt / units.time_unit)
+#         Utilities.check_or_insert_value(data, "time_unit", units.time_unit)
+#         Utilities.check_or_insert_value(data, "time", 0:sim.dt/units.time_unit:sim.nsteps*sim.dt/units.time_unit |> collect)
+#         flush(data)
+# 
+#         Jw = Vector{SpectralDensities.SpectralDensity}(undef, length(bath.Jw))
+#         for (ind, jw) in enumerate(bath.Jw)
+#             target_ind = argmax(bath.svecs[ind, :])
+#             Jw[target_ind] = deepcopy(jw)
+#         end
+#         k, U = Forster.build_incoherent_propagator(; H=sys.Hamiltonian, Jw, dt=sim.dt, β=bath.β, verbose=true)
+#         Utilities.check_or_insert_value(data, "k", k)
+#         Utilities.check_or_insert_value(data, "U", U)
+#     end
+#     data
+# end
 
 function dynamics(::QDSimUtilities.Method"Spin-LSC", units::QDSimUtilities.Units,
                   sys::QDSimUtilities.System, bath::QDSimUtilities.Bath,
@@ -636,7 +643,8 @@ function dynamics(::QDSimUtilities.Method"Spin-LSC", units::QDSimUtilities.Units
 
     outgroup = sim_node["outgroup"]
 
-    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+    sv = QDSimUtilities.get_svecs(bath)
+    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * sv[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
 
     build_dynmap = get(sim_node, "build_dynamical_map", false)
 
@@ -660,7 +668,7 @@ function dynamics(::QDSimUtilities.Method"Spin-LSC", units::QDSimUtilities.Units
             U0e, ρ = SpinLSC.propagate(; Hamiltonian=Hamiltonian, Jw=bath.Jw,
                                        β=bath.β, num_osc=bath.num_osc,
                                        ρ0=ρ0, dt=sim.dt, ntimes=sim.nsteps,
-                                       svec=bath.svecs,
+                                       svec=sv,
                                        transform=transforms[transform],
                                        nmc=nmc, verbose=true, outgroup=outgroup,
                                        focused, build_dynamical_map=build_dynmap,
@@ -701,7 +709,8 @@ function dynamics(::QDSimUtilities.Method"Spin-PLDM", units::QDSimUtilities.Unit
 
     outgroup = sim_node["outgroup"]
 
-    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+    sv = QDSimUtilities.get_svecs(bath)
+    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * sv[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
 
     if !dry
         @info "Running with $(Threads.nthreads()) threads."
@@ -723,7 +732,7 @@ function dynamics(::QDSimUtilities.Method"Spin-PLDM", units::QDSimUtilities.Unit
             ρ = SpinPLDM.propagate(; Hamiltonian=Hamiltonian, Jw=bath.Jw,
                                    β=bath.β, num_osc=bath.num_osc,
                                    ρ0=ρ0, dt=sim.dt, ntimes=sim.nsteps,
-                                   svec=bath.svecs,
+                                   svec=sv,
                                    transform=transforms[transform],
                                    nmc=nmc, verbose=true,
                                    outgroup=outgroup, output=bin)
@@ -757,7 +766,8 @@ function dynamics(::QDSimUtilities.Method"PLDM", units::QDSimUtilities.Units,
 
     outgroup = sim_node["outgroup"]
 
-    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+    sv = QDSimUtilities.get_svecs(bath)
+    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * sv[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
 
     if !dry
         @info "Running with $(Threads.nthreads()) threads."
@@ -779,7 +789,7 @@ function dynamics(::QDSimUtilities.Method"PLDM", units::QDSimUtilities.Units,
             ρ = PLDM.propagate(; Hamiltonian=Hamiltonian, Jw=bath.Jw,
                                β=bath.β, num_osc=bath.num_osc,
                                ρ0=ρ0, dt=sim.dt, ntimes=sim.nsteps,
-                               svec=bath.svecs, nmc=nmc, verbose=true,
+                               svec=sv, nmc=nmc, verbose=true,
                                outgroup=outgroup, output=bin)
         end
         flush(data)
@@ -811,7 +821,8 @@ function dynamics(::QDSimUtilities.Method"LSC", units::QDSimUtilities.Units,
 
     outgroup = sim_node["outgroup"]
 
-    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * bath.svecs[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
+    sv = QDSimUtilities.get_svecs(bath)
+    Hamiltonian = sys.Hamiltonian .+ diagm(sum([SpectralDensities.reorganization_energy(j) * sv[nb, :] .^ 2 for (nb, j) in enumerate(bath.Jw)]))
 
     if !dry
         @info "Running with $(Threads.nthreads()) threads."
@@ -833,7 +844,7 @@ function dynamics(::QDSimUtilities.Method"LSC", units::QDSimUtilities.Units,
             ρ = LSC.propagate(; Hamiltonian=Hamiltonian, Jw=bath.Jw,
                               β=bath.β, num_osc=bath.num_osc,
                               ρ0=ρ0, dt=sim.dt, ntimes=sim.nsteps,
-                              svec=bath.svecs, nmc=nmc, verbose=true,
+                              svec=sv, nmc=nmc, verbose=true,
                               outgroup=outgroup, output=bin)
         end
         flush(data)
